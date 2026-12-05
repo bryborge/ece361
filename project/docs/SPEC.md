@@ -192,6 +192,43 @@ The arrows are labeled with the events:
 
 Every other event leaves the state as it is and does nothing, so those are not drawn.
 
+### Diagram
+
+```
+     press, freezing
+     +---+
+     v   |
+  +----------+ press  +-----------------------------+  timer  +--------+
+  |  CLOSED  |------->|           OPENING           |-------->|  OPEN  |
+  +----------+        +-----------------------------+         +--------+
+       ^                  |         ^         ^                   |
+       |                  |         |         |                   |
+       |                  | press*  |         | timer             |
+       | timer            |         | press*  |                   |
+       |                  |         |         |                   |
+       |                  |         |   +--------------+          | press*
+       |                  |         |   |  OBSTRUCTED  |          |
+       |                  |         |   +--------------+          |
+       |                  |         |         ^                   |
+       |                  |         |         | barrier           |
+       |                  v         |         |                   |
+  +-------------------------------------------------------+       |
+  |                        CLOSING                        |<------+
+  +-------------------------------------------------------+
+```
+
+The arrows are labeled with the events:
+
+| Label | Event |
+|---|---|
+| `press` | `E_REMOTE_PRESSED` |
+| `press, freezing` | `E_REMOTE_PRESSED_FREEZING`: the door stays `CLOSED` and the refusal is recorded (`A_LOG_REFUSAL`) |
+| `press*` | Either press event, `E_REMOTE_PRESSED` or `E_REMOTE_PRESSED_FREEZING` |
+| `timer` | `E_TIMER_EXPIRED` |
+| `barrier` | `E_BARRIER_BLOCKED`: the obstruction is recorded (`A_LOG_OBSTRUCTION`) |
+
+Every other event leaves the state as it is and does nothing, so those are not drawn.
+
 ## Outputs
 
 The motor LEDs and the RGB LED depend only on the state.
