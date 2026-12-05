@@ -36,12 +36,14 @@ typedef enum {
     N_ACTIONS
 } action_t;
 
+/* Inputs */
 typedef struct {
     bool remote_on;
     bool barrier_blocked;
     float temp_c;
 } fsm_inputs_t;
 
+/* Outputs */
 typedef struct {
     bool motor_up;
     bool motor_down;
@@ -50,6 +52,7 @@ typedef struct {
     uint8_t blue;
 } fsm_outputs_t;
 
+/* The Machine */
 typedef struct {
     state_t state;
     bool remote_was_on;
@@ -57,6 +60,7 @@ typedef struct {
     int pause_ticks_left;
 } fsm_t;
 
+/* Report */
 typedef struct {
     bool remote_pressed;
     bool press_refused;
@@ -87,7 +91,7 @@ typedef struct {
  * Initialize a machine in its starting condition. The garage door is closed,
  * and the remote is off before the first tick.
  *
- * @return The machine, for the caller to keep and pass to fsm_tick.
+ * @return The machine.
  */
 fsm_t fsm_init(void);
 
@@ -96,10 +100,11 @@ fsm_t fsm_init(void);
  * applied in a fixed order:
  *
  *   1. Barrier: the light barrier is blocked.
- *   2. Completion: an opening or closing door moves one step, and an
- *      obstructed door counts down its pause. Reaching the end of travel or
- *      of the pause completes the state.
- *   3. Press: the remote went from off to on since the previous tick.
+ *   2. Completion: a moving door travels one step, and an obstructed door
+ *      counts down its pause. The end of the door travel or of the pause
+ *      completes the state.
+ *   3. Press: the remote went from off to on since the previous tick. Holding
+ *      it on is one press.
  *
  * A state entered during a tick does not move or count down until the next
  * tick. Asserts that no argument is NULL.
