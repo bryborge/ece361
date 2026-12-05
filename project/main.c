@@ -40,10 +40,6 @@ static const char *const history_kind_names[] = {
     [H_OBSTRUCTION] = "OBSTRUCTION",
 };
 
-/* Scenario file ----------------------------------------------------------- */
-
-#define LINE_SIZE 256
-
 /* A scenario file that is being read. */
 typedef struct {
     const char *path;
@@ -59,8 +55,99 @@ typedef struct {
     uint32_t switches;
 } world_t;
 
+/* Helper Declarations ----------------------------------------------------- */
+
+static int replay(
+    scenario_t *scenario, uint32_t *base, store_t *store, history_t *history,
+    bool trace
+);
+static int run_tick(
+    uint32_t *base, fsm_t *fsm, store_t *store, history_t *history,
+    time_t start, int tick, bool trace
+);
+
+/* Main -------------------------------------------------------------------- */
+
+int main(int argc, char *argv[]) {
+    /* Validate args */
+    const bool report_mode = argc == 3 && strcmp(argv[2], "--report") == 0;
+    if (argc != 2 && !report_mode) {
+        fprintf(stderr, "usage: %s SCENARIO [--report]\n", argv[0]);
+        return 1;
+    }
+
+    /* Initialize */
+    int rc;
+    uint32_t *base = iom361_initialize(2, 2, &rc);
+    if (base == NULL) {
+        fprintf(stderr, "iom361_initialize failed: %d\n", rc);
+        return 1;
+    }
+    iom361_set_display(false);
+
+    /* Get scenario */
+    scenario_t scenario = {.path = argv[1], .file = fopen(argv[1], "r")};
+    if (scenario.file == NULL) {
+        fprintf(stderr, "%s: %s\n", scenario.path, strerror(errno));
+        return 1;
+    }
+
+    /* Create history (stack) */
+    history_t *history = history_create();
+    if (history == NULL) {
+        fprintf(stderr, "creating the history failed: out of memory\n");
+        fclose(scenario.file);
+        return 1;
+    }
+
+    /* Create store (binary search tree) */
+    store_t *store = store_create();
+    if (store == NULL) {
+        fprintf(stderr, "creating the store failed: out of memory\n");
+        history_destroy(history);
+        fclose(scenario.file);
+        return 1;
+    }
+
+    /* Everything's ready. Replay scenario! */
+    rc = replay(&scenario, base, store, history, !report_mode);
+
+    if (rc == 0 && report_mode) {
+        if (report_print(store, REPORT_WINDOW, stdout) != 0) {
+            fprintf(stderr, "printing the report failed\n");
+            rc = 1;
+        }
+    }
+
+    /* Clean up */
+    store_destroy(store);
+    history_destroy(history);
+    fclose(scenario.file);
+
+    return rc;
+}
+
+/* Helper Functions -------------------------------------------------------- */
+
 /**
- * Report a problem with the line of the scenario that was read last.
+ * Check whether a string holds only whitespace. An empty string counts as
+ * blank.
+ *
+ * @param text The string to check.
+ *
+ * @return true if text is empty or all whitespace.
+ */
+static bool is_blank(const char *text) {
+    while (isspace((unsigned char)*text)) text++;
+    return *text == '\0';
+}
+
+/**
+ * Report a problem with the line of a scenario that was read last. The report
+ * goes to stderr as "path:line: message".
+ *
+ * @param scenario The scenario with the problem.
+ * @param message  What is wrong with the line.
  */
 static void scenario_error(const scenario_t *scenario, const char *message) {
     fprintf(stderr, "%s:%d: %s\n",
@@ -68,33 +155,32 @@ static void scenario_error(const scenario_t *scenario, const char *message) {
 }
 
 /**
- * Check that only whitespace is left in a string.
- */
-static bool is_blank(const char *text) {
-    while (isspace((unsigned char)*text)) text++;
-
-    return *text == '\0';
-}
-
-/**
- * Read the next line of a scenario that holds content. A comment runs from
- * '#' to the end of its line and is removed. Lines left blank are skipped.
+ * Read the next line of a scenario that has content. Comments are skipped.
+ * Blank lines are skipped.
+ *
+ * @param scenario The scenario to read from. Its line number counts every
+ *                 line read, including the skipped ones.
+ * @param line     Where the line is stored, without its comment. Holds no
+ *                 line unless 1 is returned.
  *
  * @return 1 if a line was read, 0 at the end of the file, or -1 after
  *         reporting an error.
  */
-static int scenario_read_line(scenario_t *scenario, char line[LINE_SIZE]) {
-    while (fgets(line, LINE_SIZE, scenario->file) != NULL) {
+static int scenario_read_line(scenario_t *scenario, char line[256]) {
+    while (fgets(line, 256, scenario->file) != NULL) {
         scenario->line_number++;
 
+        /* Line doesn't fit in the buffer */
         if (strchr(line, '\n') == NULL && !feof(scenario->file)) {
             scenario_error(scenario, "the line is too long");
             return -1;
         }
 
+        /* Skip '#' comments */
         char *comment = strchr(line, '#');
         if (comment != NULL) *comment = '\0';
 
+        /* Stop at the first line with content */
         if (!is_blank(line)) return 1;
     }
 
@@ -112,7 +198,9 @@ static int scenario_read_line(scenario_t *scenario, char line[LINE_SIZE]) {
  * @return true on success, or false after reporting an error.
  */
 static bool scenario_read_start(scenario_t *scenario, time_t *start) {
-    char line[LINE_SIZE];
+    char line[256];
+
+    /* Read the next line */
     if (scenario_read_line(scenario, line) != 1) {
         if (!ferror(scenario->file)) {
             scenario_error(scenario, "expected \"start\" and a timestamp");
@@ -147,7 +235,7 @@ static bool scenario_read_start(scenario_t *scenario, time_t *start) {
  *         reporting an error.
  */
 static int scenario_read_change(scenario_t *scenario, world_t *change) {
-    char line[LINE_SIZE];
+    char line[256];
     const int rc = scenario_read_line(scenario, line);
     if (rc != 1) return rc;
 
@@ -184,7 +272,59 @@ static int scenario_read_change(scenario_t *scenario, world_t *change) {
     return 1;
 }
 
-/* Replay ------------------------------------------------------------------ */
+/**
+ * Replay a scenario from its start line to the tick of its last change. Each
+ * change is applied to the simulated sensor and switches on its tick, and the
+ * device runs once per tick.
+ *
+ * @param scenario The scenario to replay.
+ * @param base     The base address of the iom361 register block.
+ * @param store    The store that each tick's record is inserted into.
+ * @param history  The history that each tick's events are pushed onto.
+ * @param trace    Whether to print a trace line for each tick. When false,
+ *                 only errors are printed.
+ *
+ * @return 0 on success, or 1 after reporting an error.
+ */
+static int replay(
+    scenario_t *scenario, uint32_t *base, store_t *store, history_t *history,
+    bool trace
+) {
+    time_t start;
+
+    /* Couldn't read scenario. */
+    if (!scenario_read_start(scenario, &start)) return 1;
+
+    world_t change;
+
+    /* Read the next change ahead (not applied yet) */
+    int change_rc = scenario_read_change(scenario, &change);
+
+    fsm_t fsm = fsm_init();
+
+    /* Play the world. */
+    for (int tick = 0; change_rc == 1; tick++) {
+        /* Is this the tick that the change happens? If so, set the change! */
+        if (change.tick == tick) {
+            _iom361_set_sensor1(change.temp_c, change.rh_pct);
+            _iom361_set_switches(change.switches);
+
+            /* Read the next change ahead; its tick must come later */
+            change_rc = scenario_read_change(scenario, &change);
+            if (change_rc == -1) return 1;
+            if (change_rc == 1 && change.tick <= tick) {
+                scenario_error(scenario, "the tick must be after the last");
+                return 1;
+            }
+        }
+
+        if (run_tick(base, &fsm, store, history, start, tick, trace) != 0) {
+            return 1;
+        }
+    }
+
+    return change_rc == 0 ? 0 : 1;
+}
 
 /**
  * Run the device for one tick: read the inputs, run the state machine, write
@@ -332,101 +472,3 @@ static int run_tick(
     return 0;
 }
 
-/**
- * Replay a scenario from its start line to the tick of its last change. With
- * trace false, nothing is printed: the replay only fills the store and the
- * history.
- *
- * @return 0 on success, or 1 after reporting an error.
- */
-static int replay(
-    scenario_t *scenario, uint32_t *base, store_t *store, history_t *history,
-    bool trace
-) {
-    time_t start;
-    if (!scenario_read_start(scenario, &start)) return 1;
-
-    world_t next;
-    int more = scenario_read_change(scenario, &next);
-    fsm_t fsm = fsm_init();
-
-    for (int tick = 0; more == 1; tick++) {
-        /* Play the world. */
-        if (next.tick == tick) {
-            _iom361_set_sensor1(next.temp_c, next.rh_pct);
-            _iom361_set_switches(next.switches);
-
-            more = scenario_read_change(scenario, &next);
-            if (more == -1) return 1;
-
-            if (more == 1 && next.tick <= tick) {
-                scenario_error(scenario, "the tick must be after the last");
-                return 1;
-            }
-        }
-
-        if (run_tick(base, &fsm, store, history, start, tick, trace) != 0) {
-            return 1;
-        }
-    }
-
-    return more == 0 ? 0 : 1;
-}
-
-/**
- * Program entry point.
- */
-int main(int argc, char *argv[]) {
-    const bool report_mode = argc == 3 && strcmp(argv[2], "--report") == 0;
-    if (argc != 2 && !report_mode) {
-        fprintf(stderr, "usage: %s SCENARIO [--report]\n", argv[0]);
-        return 1;
-    }
-
-    int rc;
-    uint32_t *base = iom361_initialize(2, 2, &rc);
-
-    if (base == NULL) {
-        fprintf(stderr, "iom361_initialize failed: %d\n", rc);
-        return 1;
-    }
-
-    /* Keep the model's LED display out of the trace. */
-    iom361_set_display(false);
-
-    scenario_t scenario = {.path = argv[1], .file = fopen(argv[1], "r")};
-    if (scenario.file == NULL) {
-        fprintf(stderr, "%s: %s\n", scenario.path, strerror(errno));
-        return 1;
-    }
-
-    history_t *history = history_create();
-    if (history == NULL) {
-        fprintf(stderr, "creating the history failed: out of memory\n");
-        fclose(scenario.file);
-        return 1;
-    }
-
-    store_t *store = store_create();
-    if (store == NULL) {
-        fprintf(stderr, "creating the store failed: out of memory\n");
-        history_destroy(history);
-        fclose(scenario.file);
-        return 1;
-    }
-
-    rc = replay(&scenario, base, store, history, !report_mode);
-
-    if (rc == 0 && report_mode) {
-        if (report_print(store, REPORT_WINDOW, stdout) != 0) {
-            fprintf(stderr, "printing the report failed\n");
-            rc = 1;
-        }
-    }
-
-    store_destroy(store);
-    history_destroy(history);
-    fclose(scenario.file);
-
-    return rc;
-}

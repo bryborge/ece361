@@ -41,6 +41,6 @@ With `--report` after the scenario, it replays the scenario without printing the
 make test
 ```
 
-This builds and runs every unit test and scenario test, printing PASS or FAIL for each check, and ends with one line giving the number that passed and failed. Everything is built with AddressSanitizer and UndefinedBehaviorSanitizer, so a leak or undefined behavior also fails the run.
+This builds and runs every unit test and scenario test, printing PASS or FAIL for each check, and ends with one line giving the number that passed and failed. Everything is built with AddressSanitizer and UndefinedBehaviorSanitizer, so a run will fail when a leak or undefined behavior is found.
 
 Each scenario test replays `scenarios/<name>.txt` and compares what the program prints with `scenarios/<name>.expected`. Scenario 6 is replayed with `--report`, so its expected output is the report rather than the trace.
