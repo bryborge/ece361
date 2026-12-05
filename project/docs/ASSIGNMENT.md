@@ -20,13 +20,13 @@ On a real microcontroller, a program talks to hardware through **memory-mapped r
 
 Download the iom361 folder from Canvas. It holds:
 
-| File | What it is |
-|---|---|
-| `iom361_r4.h` | the interface: the register map, the return codes, and every function, with comments |
-| `iom361_r4.c` | the library itself |
-| `README.md` | what iom361 models, how to use it, and what changed from earlier versions |
-| `demo_iom361_r4.c` | a short program that exercises every register; `make` builds it |
-| `test_iom361_r4.c` | the library's own tests; `make test` runs them |
+| File               | What it is                                                                           |
+|--------------------|--------------------------------------------------------------------------------------|
+| `iom361_r4.h`      | the interface: the register map, the return codes, and every function, with comments |
+| `iom361_r4.c`      | the library itself                                                                   |
+| `README.md`        | what iom361 models, how to use it, and what changed from earlier versions            |
+| `demo_iom361_r4.c` | a short program that exercises every register; `make` builds it                      |
+| `test_iom361_r4.c` | the library's own tests; `make test` runs them                                       |
 
 Run `make` and `make test` in that folder once, before you write any code. If both work, your compiler and iom361 work together.
 
@@ -34,24 +34,24 @@ Then copy `iom361_r4.h` and `iom361_r4.c` into `project/`, write `#include "iom3
 
 ### The registers
 
-| Offset | Register | Direction | What it holds |
-|---|---|---|---|
-| `0x00` | `SWITCHES_REG` | read | one bit per switch, bit 0 first; 1 means on |
-| `0x04` | `LEDS_REG` | read, write | one bit per LED, bit 0 first; 1 means lit |
-| `0x08` | `RGB_LED_REG` | read, write | bit 31 enable; bits 23 to 16 red, 15 to 8 green, 7 to 0 blue duty cycle |
-| `0x0C` | `TEMP_REG` | read | a 20-bit raw value ST; temperature in °C = ST / 2^20 × 200 − 50 |
-| `0x10` | `HUMID_REG` | read | a 20-bit raw value SRH; humidity in %RH = SRH / 2^20 × 100 |
-| `0x14` to `0x1C` | reserved | read, write | not used in the project |
+| Offset           | Register       | Direction   | What it holds                                                           |
+|------------------|----------------|-------------|-------------------------------------------------------------------------|
+| `0x00`           | `SWITCHES_REG` | read        | one bit per switch, bit 0 first; 1 means on                             |
+| `0x04`           | `LEDS_REG`     | read, write | one bit per LED, bit 0 first; 1 means lit                               |
+| `0x08`           | `RGB_LED_REG`  | read, write | bit 31 enable; bits 23 to 16 red, 15 to 8 green, 7 to 0 blue duty cycle |
+| `0x0C`           | `TEMP_REG`     | read        | a 20-bit raw value ST; temperature in °C = ST / 2^20 × 200 − 50         |
+| `0x10`           | `HUMID_REG`    | read        | a 20-bit raw value SRH; humidity in %RH = SRH / 2^20 × 100              |
+| `0x14` to `0x1C` | reserved       | read, write | not used in the project                                                 |
 
 ### The functions you use
 
-| Function | What it does |
-|---|---|
+| Function                                         | What it does                                                                                            |
+|--------------------------------------------------|---------------------------------------------------------------------------------------------------------|
 | `iom361_initialize(num_switches, num_leds, &rc)` | sets up the model and returns the base address of the registers. Call it once, at the start of `main`. Afterward the switches and LEDs are 0, the RGB LED is off, and the sensor reads 23.5 °C and 75 %RH. |
-| `iom361_readReg(base, offset, &rc)` | reads one register. Use the names in the table above for `offset`. |
-| `iom361_writeReg(base, offset, value, &rc)` | writes one register and returns what it holds afterward. Writes to the read-only registers are ignored. |
-| `build_rgb_reg(enable, red, green, blue)` | builds a value for `RGB_LED_REG` from an enable bit and three duty cycles, 0 to 255 |
-| `iom361_set_display(on)` | `false` stops the model from printing the LEDs (see below) |
+| `iom361_readReg(base, offset, &rc)`              | reads one register. Use the names in the table above for `offset`.                                      |
+| `iom361_writeReg(base, offset, value, &rc)`      | writes one register and returns what it holds afterward. Writes to the read-only registers are ignored. |
+| `build_rgb_reg(enable, red, green, blue)`        | builds a value for `RGB_LED_REG` from an enable bit and three duty cycles, 0 to 255                     |
+| `iom361_set_display(on)`                         | `false` stops the model from printing the LEDs (see below)                                              |
 
 Every function that takes `&rc` sets it: 0 for success, 1 for a wrong base address or bad arguments, 2 for an offset out of range, 3 for an offset that is not a multiple of 4, and 5 if `iom361_initialize` has not been called. Check it: a register function that fails returns `0xDEADBEEF`, which looks like a perfectly good reading.
 
@@ -110,37 +110,37 @@ It prints the LEDs (`_o`: LED 0 on), the RGB LED, and then `raw 0x53333 = 15.000
 
 The states are given. The events and the transition table are yours.
 
-| State | Meaning |
-|---|---|
-| `CLOSED` | door down (initial state) |
-| `OPENING` | motor driving up |
-| `OPEN` | door up |
-| `CLOSING` | motor driving down |
+| State        | Meaning                                           |
+|--------------|---------------------------------------------------|
+| `CLOSED`     | door down (initial state)                         |
+| `OPENING`    | motor driving up                                  |
+| `OPEN`       | door up                                           |
+| `CLOSING`    | motor driving down                                |
 | `OBSTRUCTED` | stopped because the light barrier was interrupted |
 
 ### Inputs and outputs
 
 `iom361_initialize(2, 2, &rc)`: 2 switches, 2 LEDs. Switch k and LED k are bit k of their registers. A **level** switch means something for as long as it is on. A **press** is an event: each change of its bit from 0 to 1 counts once.
 
-| Bit | Switch | Kind | Meaning |
-|---|---|---|---|
-| 0 | `REMOTE` | press | Open when closed, close when open |
-| 1 | `LIGHT_BARRIER` | level | On: something is in the doorway |
+| Bit | Switch          | Kind  | Meaning                           |
+|-----|-----------------|-------|-----------------------------------|
+| 0   | `REMOTE`        | press | Open when closed, close when open |
+| 1   | `LIGHT_BARRIER` | level | On: something is in the doorway   |
 
-| Bit | LED | On means |
-|---|---|---|
-| 0 | `MOTOR_UP` | motor driving up |
-| 1 | `MOTOR_DOWN` | motor driving down |
+| Bit | LED          | On means           |
+|-----|--------------|--------------------|
+| 0   | `MOTOR_UP`   | motor driving up   |
+| 1   | `MOTOR_DOWN` | motor driving down |
 
 The RGB LED shows the state: one distinct color per state, listed in `SPEC.md`.
 
 ### Operating rules
 
 1. Opening and closing each take 15 ticks.
-2. LIGHT_BARRIER during CLOSING stops the door (OBSTRUCTED) for 2 ticks, then it opens again.
-3. Freeze guard: at or below 1.0 °C, REMOTE in CLOSED is refused.
+2. `LIGHT_BARRIER` during `CLOSING` stops the door (`OBSTRUCTED`) for 2 ticks, then it opens again.
+3. Freeze guard: at or below 1.0 °C, `REMOTE` in `CLOSED` is refused.
 
-Where a rule is silent, you decide. Examples you will meet: REMOTE during OPENING or CLOSING; LIGHT_BARRIER while OPEN; the freeze guard when the door is already open. Write each decision in `SPEC.md` and test it.
+Where a rule is silent, you decide. Examples you will meet: `REMOTE` during `OPENING` or `CLOSING`; `LIGHT_BARRIER` while `OPEN`; the freeze guard when the door is already open. Write each decision in `SPEC.md` and test it.
 
 ## 4. What you build
 
@@ -215,8 +215,8 @@ A scenario is a plain text file. The first line that is not a comment gives the 
 start 1791273600                # 2026-10-06 08:00:00 UTC
 # tick  temp   rh    switches
 0       15.0   60    0x0
-5       15.0   60    0x1      # REMOTE pressed
-6       15.0   60    0x0      # and released
+5       15.0   60    0x1        # REMOTE pressed
+6       15.0   60    0x0        # and released
 60      16.0   60    0x0
 ```
 
@@ -236,16 +236,16 @@ The status value depends on your bit layout.
 
 At the freeze, **Sun Dec 6, 11:59pm**, `project/` contains:
 
-| File or folder | What it holds |
-|---|---|
-| `sensor.[ch]`, `fsm.[ch]`, `store.[ch]`, `aux.[ch]`, `report.[ch]`, `main.c` | the code |
-| `iom361_r4.h`, `iom361_r4.c` | the hardware model, unchanged |
-| `Makefile` | `make` builds `garage`; `make test` builds and runs every test; `make clean` removes everything that was built |
-| `tests/` | unit tests per module, and scenario tests |
-| `scenarios/` | your scenario files, each with its expected trace or report |
-| `SPEC.md` | see below |
-| `AI_USAGE.md` | which tools you used, for what, and one thing a tool got wrong |
-| `ASSIGNMENT.md` | this sheet |
+| File or folder               | What it holds                                                  |
+|------------------------------|----------------------------------------------------------------|
+| `sensor.[ch]`, `fsm.[ch]`, `store.[ch]`, `aux.[ch]`, `report.[ch]`, `main.c` | the code       |
+| `iom361_r4.h`, `iom361_r4.c` | the hardware model, unchanged                                  |
+| `Makefile`                   | `make` builds `garage`; `make test` builds and runs every test; `make clean` removes everything that was built |
+| `tests/`                     | unit tests per module, and scenario tests                      |
+| `scenarios/`                 | your scenario files, each with its expected trace or report    |
+| `SPEC.md`                    | see below                                                      |
+| `AI_USAGE.md`                | which tools you used, for what, and one thing a tool got wrong |
+| `ASSIGNMENT.md`              | this sheet                                                     |
 
 `SPEC.md` contains:
 
@@ -298,14 +298,14 @@ Your project is complete when:
 
 The homework builds the pieces; this is where each one lands in your garage door opener. Commit to `project/` every week.
 
-| Week | Homework | Your garage door opener |
-|---|---|---|
-| 2 | Modules and makefiles | the five module stubs and a `Makefile` that links them with iom361; `ASSIGNMENT.md` and a first `SPEC.md` |
-| 3 | Pointers | the interfaces in `sensor.h` and `store.h`; the status word |
-| 4 | ADTs, opaque types | `reading_t`, `record_t`, and `store.h`; the store as a sorted array for now |
-| 5 | State machines | `fsm.c` and the transition table; scenarios 1, 3, and 4 |
-| 6 | iom361 registers | `sensor.c`, the clock, and `main.c`: the scenario replay and the trace; scenarios 5 and 7 |
-| 7 | Stacks and queues | `aux.c`: your stack; scenario 2 |
-| 8 | Binary search trees | the tree inside `store.c` |
-| 9 | Hash tables, testing | `report.c`; scenario 6; the remaining unit tests |
-| 10 | none | finish, harden, and complete `SPEC.md` |
+| Week | Homework              | Your garage door opener                                                                                   |
+|------|-----------------------|-----------------------------------------------------------------------------------------------------------|
+| 2    | Modules and makefiles | the five module stubs and a `Makefile` that links them with iom361; `ASSIGNMENT.md` and a first `SPEC.md` |
+| 3    | Pointers              | the interfaces in `sensor.h` and `store.h`; the status word                                               |
+| 4    | ADTs, opaque types    | `reading_t`, `record_t`, and `store.h`; the store as a sorted array for now                               |
+| 5    | State machines        | `fsm.c` and the transition table; scenarios 1, 3, and 4                                                   |
+| 6    | iom361 registers      | `sensor.c`, the clock, and `main.c`: the scenario replay and the trace; scenarios 5 and 7                 |
+| 7    | Stacks and queues     | `aux.c`: your stack; scenario 2                                                                           |
+| 8    | Binary search trees   | the tree inside `store.c`                                                                                 |
+| 9    | Hash tables, testing  | `report.c`; scenario 6; the remaining unit tests                                                          |
+| 10   | none                  | finish, harden, and complete `SPEC.md`                                                                    |

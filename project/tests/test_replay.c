@@ -1,10 +1,10 @@
-/*
- * test_replay.c:
- *
- * Scenario tests: runs build/garage on each scenario through system(), and
- * checks that it succeeds and prints exactly the scenario's expected output.
- * Runs from project/, as make test does. Prints PASS or FAIL for each check;
- * test_main.c runs them and prints the summary.
+/**
+ * @file    test_replay.c
+ * @brief   Prints PASS or FAIL for each check; test_main.c runs them and
+ *          prints the summary.
+ * @details Runs build/garage on each scenario through system(),
+ * and checks that it succeeds and prints exactly the scenario's expected
+ * output. Runs from project/, as make test does.
  */
 #include <assert.h>
 #include <stdbool.h>

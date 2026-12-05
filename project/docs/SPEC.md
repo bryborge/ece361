@@ -1,20 +1,18 @@
 # Garage Door Opener Specification
 
-This document records the design decisions for the garage door opener.
+This document records the design decisions for the garage door opener embedded system.
 
 ## Decisions
-
-The assignment's three operating rules leave several cases open. The decisions about the remote, the freeze guard, the light barrier, and timing are implemented in `fsm.c`. The decisions about the event history and the record store are implemented in `main.c`.
 
 ### Remote
 
 #### Remote pressed while door is in motion
 
-Pressing the remote while the garage door is moving in either direction reverses the door's movement. If it's `OPENING`, the remote press sets it to `CLOSING`, and vice versa.
+Pressing the remote button while the garage door is moving (in either direction) reverses the door's movement. If it's `OPENING`, the remote press sets it to `CLOSING`, and vice versa.
 
 #### Remote pressed while obstructed
 
-Pressing a button on the remote is ignored for the 2 ticks the garage door spends in `OBSTRUCTED`. And it's not logged as a refusal, because the press is ignored on account of the obstruction, which is logged. The press itself is still recorded in the event history.
+Pressing the remote button is ignored for the 2 ticks the garage door spends in an `OBSTRUCTED` state. The refusal is not logged, because the press is ignored on account of the obstruction, which is logged. The press itself is still recorded in the event history.
 
 ### Freeze Guard
 
@@ -36,7 +34,9 @@ The light barrier exists to prevent someone or something getting crushed under t
 
 #### Door position
 
-The machine tracks the garage door's position, from 0 (closed) to 15 (open). While the door opens, it gains one step per tick and while it closes it loses one step per tick. So a full open (or close) takes a full 15 ticks. When the door reverses travel, it goes back only the distance it has already traveled. For example, if the door has opened 5 steps, and a remote button press occurs, it closes again in 5 ticks. An obstructed door holds its position during the pause and reopens from where it stopped.
+The machine tracks the garage door's position, from 0 (closed) to 15 (open). While the door opens, it gains one step per tick and while it closes it loses one step per tick. So opening completely (from a closed state) takes a full 15 ticks (and vice versa). When the door reverses travel, it goes back only the distance it has already traveled. For example, if the door has opened 5 steps, and a remote button press occurs, it closes again in 5 ticks.
+
+When the door is obstructed, it holds its position during the pause (2 ticks) and reopens from where it stopped.
 
 #### Order of events within a tick
 
@@ -44,9 +44,11 @@ Several things can happen on the same tick. The machine handles them in a fixed 
 
 1. The light barrier.
 2. Completion: the garage door takes a step, and an obstructed door counts down its pause. Reaching the end of travel (or of the pause) completes the state.
-3. The remote press.
+3. The remote button press.
 
-The barrier comes first for safety. If the door is blocked on the tick it would have finished closing, it will stop instead. The press comes last so that the machine reacts to what is physically happening before it interprets a command. One consequence is that a door still takes its step on the tick of a press, and then reverses.
+Safety was prioritized in this design. The light barrier comes first to avoid crushing something, or someone, under the weight of the garage door. And if the door is blocked on the tick it would have finished closing, it will stop instead. The remote button press comes last so that the machine reacts to what is physically happening before it interprets a command.
+
+One consequence to this design choice is that the garage door still takes its step on the tick of a press before reversing.
 
 #### First tick in a new state
 
@@ -56,7 +58,7 @@ When the garage door enters a new state, nothing more happens to it on that tick
 
 #### Refused press
 
-A refused remote press is recorded as two entries: the press, and then the refusal. Both carry the same tick. The press is what the remote did, and the refusal is what the machine decided to do about it. If the refusal was recorded without a remote press recorded as well, someone reading the history would see refusals with no presses before them and reasonably ask, "is this a malfunction? Did it stop registering button presses?" Recording both means every press shows up in the history, whatever the machine did with it. The refusal goes on second, so it ends up on top. Cause, then effect.
+A refused remote press is recorded as two entries (the button press, and then the refusal). Both carry the same tick. The press is what the remote did, and the refusal is what the machine decided to do about it. If the refusal was recorded without a remote press recorded as well, someone reading the history would see refusals with no presses before them and reasonably ask, "is this a malfunction? Did it stop registering button presses?" Recording both means every press shows up in the history, whatever the machine did with it. The refusal goes on second, so it ends up on top. Cause, then effect.
 
 #### Order of entries within a tick
 
@@ -122,36 +124,73 @@ Making the events in `main.c` would have kept `fsm.c` to the table lookup alone,
 
 ## Transition table
 
-| State | Event | Next state | Action |
-|---|---|---|---|
-| `CLOSED` | `E_REMOTE_PRESSED` | `OPENING` | `A_NONE` |
-| `CLOSED` | `E_REMOTE_PRESSED_FREEZING` | `CLOSED` | `A_LOG_REFUSAL` |
-| `CLOSED` | `E_BARRIER_BLOCKED` | `CLOSED` | `A_NONE` |
-| `CLOSED` | `E_TIMER_EXPIRED` | `CLOSED` | `A_NONE` |
-| `OPENING` | `E_REMOTE_PRESSED` | `CLOSING` | `A_NONE` |
-| `OPENING` | `E_REMOTE_PRESSED_FREEZING` | `CLOSING` | `A_NONE` |
-| `OPENING` | `E_BARRIER_BLOCKED` | `OPENING` | `A_NONE` |
-| `OPENING` | `E_TIMER_EXPIRED` | `OPEN` | `A_NONE` |
-| `OPEN` | `E_REMOTE_PRESSED` | `CLOSING` | `A_NONE` |
-| `OPEN` | `E_REMOTE_PRESSED_FREEZING` | `CLOSING` | `A_NONE` |
-| `OPEN` | `E_BARRIER_BLOCKED` | `OPEN` | `A_NONE` |
-| `OPEN` | `E_TIMER_EXPIRED` | `OPEN` | `A_NONE` |
-| `CLOSING` | `E_REMOTE_PRESSED` | `OPENING` | `A_NONE` |
-| `CLOSING` | `E_REMOTE_PRESSED_FREEZING` | `OPENING` | `A_NONE` |
-| `CLOSING` | `E_BARRIER_BLOCKED` | `OBSTRUCTED` | `A_LOG_OBSTRUCTION` |
-| `CLOSING` | `E_TIMER_EXPIRED` | `CLOSED` | `A_NONE` |
-| `OBSTRUCTED` | `E_REMOTE_PRESSED` | `OBSTRUCTED` | `A_NONE` |
-| `OBSTRUCTED` | `E_REMOTE_PRESSED_FREEZING` | `OBSTRUCTED` | `A_NONE` |
-| `OBSTRUCTED` | `E_BARRIER_BLOCKED` | `OBSTRUCTED` | `A_NONE` |
-| `OBSTRUCTED` | `E_TIMER_EXPIRED` | `OPENING` | `A_NONE` |
+| State        | Event                        | Next state   | Action              |
+|--------------|------------------------------|--------------|---------------------|
+| `CLOSED`     | `E_REMOTE_PRESSED`           | `OPENING`    | `A_NONE`            |
+| `CLOSED`     | `E_REMOTE_PRESSED_FREEZING`  | `CLOSED`     | `A_LOG_REFUSAL`     |
+| `CLOSED`     | `E_BARRIER_BLOCKED`          | `CLOSED`     | `A_NONE`            |
+| `CLOSED`     | `E_TIMER_EXPIRED`            | `CLOSED`     | `A_NONE`            |
+| `OPENING`    | `E_REMOTE_PRESSED`           | `CLOSING`    | `A_NONE`            |
+| `OPENING`    | `E_REMOTE_PRESSED_FREEZING`  | `CLOSING`    | `A_NONE`            |
+| `OPENING`    | `E_BARRIER_BLOCKED`          | `OPENING`    | `A_NONE`            |
+| `OPENING`    | `E_TIMER_EXPIRED`            | `OPEN`       | `A_NONE`            |
+| `OPEN`       | `E_REMOTE_PRESSED`           | `CLOSING`    | `A_NONE`            |
+| `OPEN`       | `E_REMOTE_PRESSED_FREEZING`  | `CLOSING`    | `A_NONE`            |
+| `OPEN`       | `E_BARRIER_BLOCKED`          | `OPEN`       | `A_NONE`            |
+| `OPEN`       | `E_TIMER_EXPIRED`            | `OPEN`       | `A_NONE`            |
+| `CLOSING`    | `E_REMOTE_PRESSED`           | `OPENING`    | `A_NONE`            |
+| `CLOSING`    | `E_REMOTE_PRESSED_FREEZING`  | `OPENING`    | `A_NONE`            |
+| `CLOSING`    | `E_BARRIER_BLOCKED`          | `OBSTRUCTED` | `A_LOG_OBSTRUCTION` |
+| `CLOSING`    | `E_TIMER_EXPIRED`            | `CLOSED`     | `A_NONE`            |
+| `OBSTRUCTED` | `E_REMOTE_PRESSED`           | `OBSTRUCTED` | `A_NONE`            |
+| `OBSTRUCTED` | `E_REMOTE_PRESSED_FREEZING`  | `OBSTRUCTED` | `A_NONE`            |
+| `OBSTRUCTED` | `E_BARRIER_BLOCKED`          | `OBSTRUCTED` | `A_NONE`            |
+| `OBSTRUCTED` | `E_TIMER_EXPIRED`            | `OPENING`    | `A_NONE`            |
 
 The actions are:
 
-| Action | Meaning |
-|---|---|
-| `A_NONE` | Nothing is recorded |
-| `A_LOG_REFUSAL` | A refused remote press is recorded |
-| `A_LOG_OBSTRUCTION` | An obstruction is recorded |
+| Action              | Meaning                            |
+|---------------------|------------------------------------|
+| `A_NONE`            | Nothing is recorded                |
+| `A_LOG_REFUSAL`     | A refused remote press is recorded |
+| `A_LOG_OBSTRUCTION` | An obstruction is recorded         |
+
+### Diagram
+
+```
+    press, freezing
+    +---+
+    v   |
++----------+ press  +-----------------------------+  timer  +--------+
+|  CLOSED  |------->|           OPENING           |-------->|  OPEN  |
++----------+        +-----------------------------+         +--------+
+      ^                  |         ^         ^                   |
+      |                  |         |         |                   |
+      |                  | press*  |         | timer             |
+      | timer            |         | press*  |                   |
+      |                  |         |         |                   |
+      |                  |         |   +--------------+          | press*
+      |                  |         |   |  OBSTRUCTED  |          |
+      |                  |         |   +--------------+          |
+      |                  |         |         ^                   |
+      |                  |         |         | barrier           |
+      |                  v         |         |                   |
++-------------------------------------------------------+        |
+|                        CLOSING                        |<-------+
++-------------------------------------------------------+
+```
+
+The arrows are labeled with the events:
+
+| Label             | Event                                                                                              |
+|-------------------|----------------------------------------------------------------------------------------------------|
+| `press`           | `E_REMOTE_PRESSED`                                                                                 |
+| `press, freezing` | `E_REMOTE_PRESSED_FREEZING`: the door stays `CLOSED` and the refusal is recorded (`A_LOG_REFUSAL`) |
+| `press*`          | Either press event, `E_REMOTE_PRESSED` or `E_REMOTE_PRESSED_FREEZING`                              |
+| `timer`           | `E_TIMER_EXPIRED`                                                                                  |
+| `barrier`         | `E_BARRIER_BLOCKED`: the obstruction is recorded (`A_LOG_OBSTRUCTION`)                             |
+
+Every other event leaves the state as it is and does nothing, so those are not drawn.
 
 ### Diagram
 
@@ -194,45 +233,45 @@ Every other event leaves the state as it is and does nothing, so those are not d
 
 The motor LEDs and the RGB LED depend only on the state.
 
-| State | `MOTOR_UP` | `MOTOR_DOWN` | Color | Red, green, blue |
-|---|---|---|---|---|
-| `CLOSED` | off | off | Green | 0, 255, 0 |
-| `OPENING` | on | off | Yellow | 255, 255, 0 |
-| `OPEN` | off | off | Blue | 0, 0, 255 |
-| `CLOSING` | off | on | Magenta | 255, 0, 255 |
-| `OBSTRUCTED` | off | off | Red | 255, 0, 0 |
+| State        | `MOTOR_UP` | `MOTOR_DOWN` | Color   | Red, green, blue |
+|--------------|------------|--------------|---------|------------------|
+| `CLOSED`     | off        | off          | Green   | 0, 255, 0        |
+| `OPENING`    | on         | off          | Yellow  | 255, 255, 0      |
+| `OPEN`       | off        | off          | Blue    | 0, 0, 255        |
+| `CLOSING`    | off        | on           | Magenta | 255, 0, 255      |
+| `OBSTRUCTED` | off        | off          | Red     | 255, 0, 0        |
 
 ## Status word
 
 The status word is one 32-bit value that summarizes the machine on a tick. It is printed in the trace and stored with each record.
 
-| Bits | Field |
-|---|---|
-| 0 to 2 | The state |
-| 3 | Unused |
-| 4 | `MOTOR_UP` is on |
-| 5 | `MOTOR_DOWN` is on |
-| 6 | The freeze guard is active |
-| 7 to 31 | Unused |
+| Bits    | Field                      |
+|---------|----------------------------|
+| 0 to 2  | The state                  |
+| 3       | Unused                     |
+| 4       | `MOTOR_UP` is on           |
+| 5       | `MOTOR_DOWN` is on         |
+| 6       | The freeze guard is active |
+| 7 to 31 | Unused                     |
 
 Unused bits are always 0.
 
 The state is stored as its number:
 
-| State | Value |
-|---|---|
-| `CLOSED` | 0 |
-| `OPENING` | 1 |
-| `OPEN` | 2 |
-| `CLOSING` | 3 |
-| `OBSTRUCTED` | 4 |
+| State        | Value |
+|--------------|-------|
+| `CLOSED`     | 0     |
+| `OPENING`    | 1     |
+| `OPEN`       | 2     |
+| `CLOSING`    | 3     |
+| `OBSTRUCTED` | 4     |
 
 Bit 3 is left unused intentionally. It puts the state in the low hex digit and the three flags in the next one, so the word can be read without decoding it. For example:
 
-| Status word | Meaning |
-|---|---|
-| `0x00000011` | `OPENING`, with `MOTOR_UP` on |
-| `0x00000023` | `CLOSING`, with `MOTOR_DOWN` on |
+| Status word  | Meaning                                |
+|--------------|----------------------------------------|
+| `0x00000011` | `OPENING`, with `MOTOR_UP` on          |
+| `0x00000023` | `CLOSING`, with `MOTOR_DOWN` on        |
 | `0x00000040` | `CLOSED`, with the freeze guard active |
 
 ## Event history
@@ -251,13 +290,13 @@ The array is a separate block from the `history_t` that holds it. When the array
 
 The other common way to build a stack is a linked list, where each entry sits in its own node with a pointer to the one below it, and the top is the head of the list.
 
-| Operation | Dynamic array | Linked list |
-|---|---|---|
-| Push | O(1) averaged; O(n) on the push that doubles the room | O(1), but one `malloc` every time |
-| Pop | O(1) | O(1), but one `free` every time |
-| Peek | O(1) | O(1) |
-| Count | O(1), from the count field | O(1) if a count is kept, otherwise O(n) |
-| Destroy | O(1): two `free` calls | O(n): one `free` per node |
+| Operation        | Dynamic array                                                   | Linked list                             |
+|------------------|-----------------------------------------------------------------|-----------------------------------------|
+| Push             | O(1) averaged; O(n) on the push that doubles the room           | O(1), but one `malloc` every time       |
+| Pop              | O(1)                                                            | O(1), but one `free` every time         |
+| Peek             | O(1)                                                            | O(1)                                    |
+| Count            | O(1), from the count field                                      | O(1) if a count is kept, otherwise O(n) |
+| Destroy          | O(1): two `free` calls                                          | O(n): one `free` per node               |
 | Memory per entry | 8 bytes, with up to half the room unused right after a doubling | 16 bytes per node (the entry and its pointer), which `malloc` turns into a 24-byte block on this computer, plus its own bookkeeping |
 
 The linked list's one real advantage is that no push ever has to copy anything, so every push takes the same time. That would matter if the device had a hard deadline on every tick. This one doesn't. The array wins on everything else. It uses less memory. It allocates rarely instead of on every push, so there are only a few points where memory can run out, and the heap doesn't fill up with small blocks. The entries also sit next to each other in memory, which makes reading them faster. And the history mostly grows. Pops happen only while printing, and those entries are pushed straight back, so the list's cheap pop doesn't buy anything here.
@@ -268,11 +307,11 @@ Every tick, `main` stores a record of it. The store is a binary search tree, ord
 
 ### The record
 
-| Field | What it holds |
-|---|---|
-| `reading` | The timestamp, the temperature, and the humidity |
-| `state` | The state at the end of the tick |
-| `status` | The status word, the same one printed in the trace |
+| Field     | What it holds                                      |
+|-----------|----------------------------------------------------|
+| `reading` | The timestamp, the temperature, and the humidity   |
+| `state`   | The state at the end of the tick                   |
+| `status`  | The status word, the same one printed in the trace |
 
 The store keeps its own copy of every record, so the record `main` builds on each tick can go away as soon as it's stored.
 

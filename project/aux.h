@@ -1,5 +1,5 @@
 /**
- * @file aux.h
+ * @file  aux.h
  * @brief The event history.
  */
 #ifndef AUX_H
@@ -9,14 +9,14 @@
 #include <stddef.h>
 
 typedef enum {
-    H_PRESS,                    // The remote was pressed.
-    H_REFUSAL,                  // A remote press was refused.
-    H_OBSTRUCTION,              // The door was obstructed.
+    H_PRESS,                    /* Remote button was pressed */
+    H_REFUSAL,                  /* Remote button press was refused */
+    H_OBSTRUCTION,              /* The door was obstructed */
 } history_kind_t;
 
 typedef struct {
-    history_kind_t kind;
-    int tick;                   // The tick it happened on.
+    history_kind_t kind;        /* The kind of event that happened */
+    int tick;                   /* The tick that the event happened on */
 } history_entry_t;
 
 /**
@@ -33,12 +33,36 @@ typedef struct history history_t;
 history_t *history_create(void);
 
 /**
- * Destroy a history and every entry still in it. Does nothing if history is
- * NULL.
+ * Push an entry onto the top of a history. If the history is full, its room
+ * doubles first. Asserts that history is not NULL.
  *
- * @param history The history to destroy.
+ * @param history The history to push onto.
+ * @param entry   The entry to push.
+ * @return 0 on success, or 1 if the history was full and more memory could
+ *         not be allocated. The history is unchanged on failure.
  */
-void history_destroy(history_t *history);
+int history_push(history_t *history, history_entry_t entry);
+
+/**
+ * Remove the entry on top of a history. Asserts that no argument is NULL.
+ *
+ * @param history The history to remove from.
+ * @param entry   Where the removed entry is stored. Not written if the
+ *                history is empty.
+ * @return 0 on success, or 1 if the history is empty.
+ */
+int history_pop(history_t *history, history_entry_t *entry);
+
+/**
+ * Get the entry on top of a history without removing it. Asserts that no
+ * argument is NULL.
+ *
+ * @param history The history to look at.
+ * @param entry   Where the entry is stored. Not written if the history is
+ *                empty.
+ * @return 0 on success, or 1 if the history is empty.
+ */
+int history_peek(const history_t *history, history_entry_t *entry);
 
 /**
  * Count the entries in a history. Asserts that history is not NULL.
@@ -57,35 +81,11 @@ size_t history_count(const history_t *history);
 bool history_is_empty(const history_t *history);
 
 /**
- * Push an entry onto the top of a history. If the history is full, its room
- * doubles first. Asserts that history is not NULL.
+ * Destroy a history and every entry still in it. Does nothing if history is
+ * NULL.
  *
- * @param history The history to push onto.
- * @param entry   The entry to push.
- * @return 0 on success, or 1 if the history was full and more memory could
- *         not be allocated. The history is unchanged on failure.
+ * @param history The history to destroy.
  */
-int history_push(history_t *history, history_entry_t entry);
-
-/**
- * Get the entry on top of a history without removing it. Asserts that no
- * argument is NULL.
- *
- * @param history The history to look at.
- * @param entry   Where the entry is stored. Not written if the history is
- *                empty.
- * @return 0 on success, or 1 if the history is empty.
- */
-int history_peek(const history_t *history, history_entry_t *entry);
-
-/**
- * Remove the entry on top of a history. Asserts that no argument is NULL.
- *
- * @param history The history to remove from.
- * @param entry   Where the removed entry is stored. Not written if the
- *                history is empty.
- * @return 0 on success, or 1 if the history is empty.
- */
-int history_pop(history_t *history, history_entry_t *entry);
+void history_destroy(history_t *history);
 
 #endif

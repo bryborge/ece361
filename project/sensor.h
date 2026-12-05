@@ -1,5 +1,5 @@
 /**
- * @file sensor.h
+ * @file  sensor.h
  * @brief The temperature and humidity sensor.
  */
 #ifndef SENSOR_H

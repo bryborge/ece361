@@ -1,5 +1,5 @@
 /**
- * @file report.h
+ * @file  report.h
  * @brief The temperature report.
  */
 #ifndef REPORT_H

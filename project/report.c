@@ -1,10 +1,9 @@
 /**
- * @file report.c
- * @brief The temperature report.
- *
- * The store is ordered by temperature, but a moving average needs the records
- * in time order. So the report walks the store, collects a pointer to every
- * record, and sorts the pointers by timestamp.
+ * @file    report.c
+ * @brief   The temperature report.
+ * @details The store is ordered by temperature, but a moving average needs the
+ * records in time order. So the report walks the store, collects a pointer to
+ * every record, and sorts the pointers by timestamp.
  */
 #include <assert.h>
 #include <math.h>
@@ -22,18 +21,21 @@ typedef struct {
     size_t count;
 } collection_t;
 
-/* Helper Prototypes -------------------------------------------------------- */
+/* Helper Declarations ----------------------------------------------------- */
 
 static const record_t **records_in_time_order(
     const store_t *store, size_t count
 );
+
 static void collect(const record_t *record, void *context);
+
 static int compare_by_time(const void *a, const void *b);
+
 static int print_averages(
     const record_t **records, size_t count, size_t window, FILE *out
 );
 
-/* Public Functions --------------------------------------------------------- */
+/* Public Functions -------------------------------------------------------- */
 
 int report_print(const store_t *store, size_t window, FILE *out) {
     assert(store != NULL);
@@ -55,10 +57,16 @@ int report_print(const store_t *store, size_t window, FILE *out) {
     return rc;
 }
 
-/* Helper Functions --------------------------------------------------------- */
+/* Helper Functions -------------------------------------------------------- */
 
 /**
  * Get a pointer to every record in a store, sorted into time order.
+ *
+ * @param store The store to read.
+ * @param count The number of records in the store. Must not be 0.
+ *
+ * @return An array of count record pointers, for the caller to free, or NULL
+ *         if memory could not be allocated.
  */
 static const record_t **records_in_time_order(
     const store_t *store, size_t count
@@ -81,6 +89,9 @@ static const record_t **records_in_time_order(
 /**
  * A store_walk callback that puts a pointer to each record in the next slot
  * of the collection given as context.
+ *
+ * @param record  The record being visited.
+ * @param context The collection_t to put the record's pointer into.
  */
 static void collect(const record_t *record, void *context) {
     collection_t *collection = context;
@@ -92,6 +103,12 @@ static void collect(const record_t *record, void *context) {
 /**
  * A qsort comparison that orders record pointers by timestamp, earliest
  * first.
+ *
+ * @param a Points to the first record pointer.
+ * @param b Points to the second record pointer.
+ *
+ * @return A negative number, zero, or a positive number when a's timestamp is
+ *         earlier than, equal to, or later than b's.
  */
 static int compare_by_time(const void *a, const void *b) {
     const record_t *record_a = *(const record_t *const *)a;
@@ -107,6 +124,14 @@ static int compare_by_time(const void *a, const void *b) {
  * Print one line for each record that ends a full window, giving the average
  * temperature of the window. The sum is kept in whole tenths of a degree, so
  * it stays exact as records enter and leave the window.
+ *
+ * @param records The record pointers, in time order.
+ * @param count   The number of records. Must be at least window.
+ * @param window  The number of readings to average over. Must not be 0.
+ * @param out     Where the report is printed.
+ *
+ * @return 0 on success, or 1 if a timestamp could not be formatted or the
+ *         report could not be printed.
  */
 static int print_averages(
     const record_t **records, size_t count, size_t window, FILE *out

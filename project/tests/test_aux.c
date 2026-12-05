@@ -1,9 +1,9 @@
-/*
- * test_aux.c:
- *
- * Tests for aux.c. Prints PASS or FAIL for each check; test_main.c runs them
- * and prints the summary. Leaks are not checked here: the tests are built
- * with AddressSanitizer, whose LeakSanitizer reports them at exit.
+/**
+ * @file    test_aux.c
+ * @brief   Tests for aux.c. Prints PASS or FAIL for each check. test_main.c
+ *          runs them and prints the summary.
+ * @details Leaks are not checked here: the tests are built with
+ *          AddressSanitizer, whose LeakSanitizer reports them at exit.
  */
 #include <assert.h>
 #include <stdbool.h>
@@ -12,7 +12,7 @@
 #include "aux.h"
 #include "check.h"
 
-/*
+/**
  * The test runner is linked with -Wl,--wrap=realloc, so every call to realloc
  * comes here instead. The wrapper records the call and passes it on to the
  * real realloc, which the linker names __real_realloc. This makes the growth
@@ -31,53 +31,18 @@ void *__wrap_realloc(void *ptr, size_t size) {
     return __real_realloc(ptr, size);
 }
 
-/**
- * Starts each check with a new, empty history and the realloc counters at 0.
- *
- * @return The history, for the check to destroy.
- */
-static history_t *start(void) {
-    realloc_calls = 0;
-    realloc_last_size = 0;
+/* Helper Declarations ----------------------------------------------------- */
 
-    history_t *history = history_create();
-    assert(history != NULL);
-    return history;
-}
+static history_t *start(void);
 
-/**
- * Pushes a press for each tick from first up to, but not including, last.
- *
- * @return true if every push succeeded.
- */
-static bool push_presses(history_t *history, int first, int last) {
-    bool all_pushed = true;
+static bool push_presses(history_t *history, int first, int last);
 
-    for (int tick = first; tick < last; tick++) {
-        const history_entry_t entry = { .kind = H_PRESS, .tick = tick };
-        all_pushed = history_push(history, entry) == 0 && all_pushed;
-    }
-    return all_pushed;
-}
+static bool pops_presses_down_from(history_t *history, int first);
 
-/**
- * Pops one entry for each tick from first down to 0.
- *
- * @return true if every pop succeeded and gave a press for that tick.
- */
-static bool pops_presses_down_from(history_t *history, int first) {
-    for (int tick = first; tick >= 0; tick--) {
-        history_entry_t entry;
+/* Tests ------------------------------------------------------------------- */
 
-        if (history_pop(history, &entry) != 0) return false;
-        if (entry.kind != H_PRESS || entry.tick != tick) return false;
-    }
-    return true;
-}
+/* history_create tests */
 
-/**
- * A new history has no entries.
- */
 static void check_history_create_starts_empty(void) {
     history_t *history = start();
 
@@ -85,10 +50,8 @@ static void check_history_create_starts_empty(void) {
     history_destroy(history);
 }
 
-/**
- * A history is empty when new, not empty after a push, and empty again after
- * that entry is popped.
- */
+/* history_is_empty tests */
+
 static void check_history_is_empty_follows_entries(void) {
     history_t *history = start();
 
@@ -104,9 +67,8 @@ static void check_history_is_empty_follows_entries(void) {
     history_destroy(history);
 }
 
-/**
- * A push adds one entry.
- */
+/* history_push tests */
+
 static void check_history_push_adds_an_entry(void) {
     history_t *history = start();
     const history_entry_t entry = { .kind = H_PRESS, .tick = 5 };
@@ -116,10 +78,6 @@ static void check_history_push_adds_an_entry(void) {
     history_destroy(history);
 }
 
-/**
- * A new history has room for 8 entries, and the room doubles each time a push
- * finds it full: to 16 on the 9th push and to 32 on the 17th.
- */
 static void check_history_push_doubles_room_when_full(void) {
     history_t *history = start();
 
@@ -145,9 +103,8 @@ static void check_history_push_doubles_room_when_full(void) {
     history_destroy(history);
 }
 
-/**
- * Peeking at an empty history fails and leaves the caller's entry as it was.
- */
+/* history_peek tests */
+
 static void check_history_peek_fails_when_empty(void) {
     history_t *history = start();
     history_entry_t entry = { .kind = H_OBSTRUCTION, .tick = 42 };
@@ -158,9 +115,6 @@ static void check_history_peek_fails_when_empty(void) {
     history_destroy(history);
 }
 
-/**
- * Peeking gets the most recent entry and leaves it in the history.
- */
 static void check_history_peek_gets_top_without_removing_it(void) {
     history_t *history = start();
     const history_entry_t first = { .kind = H_PRESS, .tick = 3 };
@@ -178,9 +132,8 @@ static void check_history_peek_gets_top_without_removing_it(void) {
     history_destroy(history);
 }
 
-/**
- * Popping an empty history fails and leaves the caller's entry as it was.
- */
+/* history_pop tests */
+
 static void check_history_pop_fails_when_empty(void) {
     history_t *history = start();
     history_entry_t entry = { .kind = H_OBSTRUCTION, .tick = 42 };
@@ -191,10 +144,6 @@ static void check_history_pop_fails_when_empty(void) {
     history_destroy(history);
 }
 
-/**
- * After the history has grown, entries still come off in the reverse of the
- * order they went on: last in, first out.
- */
 static void check_history_pop_is_last_in_first_out_after_growing(void) {
     history_t *history = start();
 
@@ -210,10 +159,8 @@ static void check_history_pop_is_last_in_first_out_after_growing(void) {
     history_destroy(history);
 }
 
-/**
- * Destroying a history that still holds entries, after it has grown, frees
- * everything. LeakSanitizer fails the run at exit if anything is left.
- */
+/* history_destroy tests */
+
 static void check_history_destroy_frees_a_history_with_entries(void) {
     history_t *history = start();
 
@@ -231,4 +178,57 @@ void run_aux_tests(void) {
     check_history_pop_fails_when_empty();
     check_history_pop_is_last_in_first_out_after_growing();
     check_history_destroy_frees_a_history_with_entries();
+}
+
+/* Helper Functions -------------------------------------------------------- */
+
+/**
+ * Starts each check with a new, empty history and the realloc counters at 0.
+ *
+ * @return The history, for the check to destroy.
+ */
+static history_t *start(void) {
+    realloc_calls = 0;
+    realloc_last_size = 0;
+
+    history_t *history = history_create();
+    assert(history != NULL);
+    return history;
+}
+
+/**
+ * Pushes a press for each tick from first up to, but not including, last.
+ *
+ * @param history The history to push onto.
+ * @param first   The tick of the first press.
+ * @param last    One past the tick of the last press.
+ *
+ * @return true if every push succeeded.
+ */
+static bool push_presses(history_t *history, int first, int last) {
+    bool all_pushed = true;
+
+    for (int tick = first; tick < last; tick++) {
+        const history_entry_t entry = { .kind = H_PRESS, .tick = tick };
+        all_pushed = history_push(history, entry) == 0 && all_pushed;
+    }
+    return all_pushed;
+}
+
+/**
+ * Pops one entry for each tick from first down to 0.
+ *
+ * @param history The history to pop from.
+ * @param first   The tick the first popped press should have.
+ *
+ * @return true if every pop succeeded and gave a press for that tick.
+ */
+static bool pops_presses_down_from(history_t *history, int first) {
+    for (int tick = first; tick >= 0; tick--) {
+        history_entry_t entry;
+
+        if (history_pop(history, &entry) != 0) return false;
+        if (entry.kind != H_PRESS || entry.tick != tick) return false;
+    }
+    return true;
 }

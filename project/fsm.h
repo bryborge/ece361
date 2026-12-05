@@ -1,5 +1,5 @@
 /**
- * @file fsm.h
+ * @file  fsm.h
  * @brief The garage door state machine.
  */
 #ifndef FSM_H
@@ -10,38 +10,40 @@
 
 /* States */
 typedef enum {
-    CLOSED,                     // The door is closed (Initial state).
-    OPENING,                    // The door is opening.
-    OPEN,                       // The door is open.
-    CLOSING,                    // The door is closing.
-    OBSTRUCTED,                 // The door is obstructed by something.
+    CLOSED,                     /* The door is closed (Initial state) */
+    OPENING,                    /* The door is opening */
+    OPEN,                       /* The door is open */
+    CLOSING,                    /* The door is closing */
+    OBSTRUCTED,                 /* The door is obstructed by something */
     N_STATES
 } state_t;
 
 /* Events */
 typedef enum {
-    E_REMOTE_PRESSED,           // The remote was pressed, temp > 1.0 C.
-    E_REMOTE_PRESSED_FREEZING,  // The remote was pressed, temp <= 1.0 C.
-    E_BARRIER_BLOCKED,          // The light barrier is triggered.
-    E_TIMER_EXPIRED,            // The door's travel or its pause is complete.
+    E_REMOTE_PRESSED,           /* The remote was pressed, temp > 1.0 C */
+    E_REMOTE_PRESSED_FREEZING,  /* The remote was pressed, temp <= 1.0 C */
+    E_BARRIER_BLOCKED,          /* The light barrier is triggered */
+    E_TIMER_EXPIRED,            /* The door's travel or its pause is complete */
     N_EVENTS
 } event_t;
 
 /* Actions */
 typedef enum {
-    A_UNDEFINED,                // Undefined transition.
-    A_NONE,                     // Do nothing.
-    A_LOG_REFUSAL,              // Record a refused remote press.
-    A_LOG_OBSTRUCTION,          // Record an obstruction.
+    A_UNDEFINED,                /* Undefined transition */
+    A_NONE,                     /* Do nothing */
+    A_LOG_REFUSAL,              /* Record a refused remote press */
+    A_LOG_OBSTRUCTION,          /* Record an obstruction */
     N_ACTIONS
 } action_t;
 
+/* Inputs */
 typedef struct {
     bool remote_on;
     bool barrier_blocked;
     float temp_c;
 } fsm_inputs_t;
 
+/* Outputs */
 typedef struct {
     bool motor_up;
     bool motor_down;
@@ -50,6 +52,7 @@ typedef struct {
     uint8_t blue;
 } fsm_outputs_t;
 
+/* The Machine */
 typedef struct {
     state_t state;
     bool remote_was_on;
@@ -57,6 +60,7 @@ typedef struct {
     int pause_ticks_left;
 } fsm_t;
 
+/* Report */
 typedef struct {
     bool remote_pressed;
     bool press_refused;
@@ -64,15 +68,15 @@ typedef struct {
     bool freeze_guard_active;
 } fsm_report_t;
 
-/*
+/**
  * The fields of the status word: one 32-bit word that summarizes the machine.
  * Each hex digit holds one kind of information, so the word can be read at a
  * glance:
  *
- *   Bits 0 to 2   The state.
- *   Bit  4        The up motor is on.
- *   Bit  5        The down motor is on.
- *   Bit  6        The freeze guard is active.
+ *   Bit 0-2   The state.
+ *   Bit 4     The up motor is on.
+ *   Bit 5     The down motor is on.
+ *   Bit 6     The freeze guard is active.
  *
  * Every other bit is 0.
  */
@@ -87,7 +91,7 @@ typedef struct {
  * Initialize a machine in its starting condition. The garage door is closed,
  * and the remote is off before the first tick.
  *
- * @return The machine, for the caller to keep and pass to fsm_tick.
+ * @return The machine.
  */
 fsm_t fsm_init(void);
 
@@ -96,10 +100,11 @@ fsm_t fsm_init(void);
  * applied in a fixed order:
  *
  *   1. Barrier: the light barrier is blocked.
- *   2. Completion: an opening or closing door moves one step, and an
- *      obstructed door counts down its pause. Reaching the end of travel or
- *      of the pause completes the state.
- *   3. Press: the remote went from off to on since the previous tick.
+ *   2. Completion: a moving door travels one step, and an obstructed door
+ *      counts down its pause. The end of the door travel or of the pause
+ *      completes the state.
+ *   3. Press: the remote went from off to on since the previous tick. Holding
+ *      it on is one press.
  *
  * A state entered during a tick does not move or count down until the next
  * tick. Asserts that no argument is NULL.
