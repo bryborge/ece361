@@ -1,13 +1,12 @@
-/*
- * check.h:
- *
- * The CHECK macro shared by every test file. tests/test_main.c defines the
+/**
+ * @file  check.h
+ * @brief CHECK macro shared by every test file. tests/test_main.c defines the
  * counters and prints the one summary line.
  */
 #ifndef CHECK_H
 #define CHECK_H
 
-#include <stdio.h>  // IWYU pragma: keep (CHECK expands to printf)
+#include <stdio.h>  /* IWYU pragma: keep, because CHECK expands to printf */
 
 extern int checks_total;
 extern int checks_failed;

@@ -1,5 +1,5 @@
 /**
- * @file store.c
+ * @file  store.c
  * @brief The record store, implemented as a binary search tree.
  */
 #include <assert.h>
@@ -33,12 +33,14 @@ static size_t height_subtree(const struct node *node);
 static struct node *insert_subtree(
     struct node *node,
     const record_t *record,
-    int *rc);
+    int *rc
+);
 
 static void walk_subtree(
     const struct node *node,
     void (*visit)(const record_t *record, void *context),
-    void *context);
+    void *context
+);
 
 /* Public Functions -------------------------------------------------------- */
 
@@ -132,7 +134,7 @@ void store_destroy(store_t *store) {
     free(store);
 }
 
-/* Helpers ----------------------------------------------------------------- */
+/* Helper Functions -------------------------------------------------------- */
 
 /**
  * Recursively count the records in the subtree, rooted at the given node.

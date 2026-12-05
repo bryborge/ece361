@@ -1,8 +1,7 @@
-/*
- * test_main.c:
- *
- * Runs every module's tests, then prints one line with the number passed and
- * failed, as `make test` must end with. Exits nonzero if any check failed.
+/**
+ * @file  test_main.c
+ * @brief Runs every module's tests, then prints one line with the number
+ * passed and failed. Exits nonzero if any check failed.
  */
 #include <stdio.h>
 
@@ -19,6 +18,10 @@ int main(void) {
     run_report_tests();
     run_replay_tests();
 
-    printf("\n%d passed, %d failed\n", checks_total - checks_failed, checks_failed);
+    printf("\n%d passed, %d failed\n",
+        checks_total - checks_failed,
+        checks_failed
+    );
+
     return checks_failed != 0;
 }

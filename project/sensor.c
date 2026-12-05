@@ -1,5 +1,5 @@
 /**
- * @file sensor.c
+ * @file  sensor.c
  * @brief The temperature and humidity sensor.
  */
 #include <math.h>
@@ -8,9 +8,11 @@
 #include "iom361_r4.h"
 #include "sensor.h"
 
-static float round_to_tenth(double val) {
-    return (float)(lround(val * 10.0) / 10.0);
-}
+/* Helper Declarations ----------------------------------------------------- */
+
+static float round_to_tenth(double val);
+
+/* Public Functions -------------------------------------------------------- */
 
 int sensor_read(uint32_t *base, time_t now, reading_t *reading) {
     int rc;
@@ -41,4 +43,17 @@ int sensor_format_timestamp(time_t timestamp, char text[20]) {
 
     memcpy(text, formatted, sizeof formatted);
     return 0;
+}
+
+/* Helper Functions -------------------------------------------------------- */
+
+/**
+ * Round a value to the nearest tenth, with halves rounded away from zero.
+ *
+ * @param val The value to round.
+ *
+ * @return The rounded value, as a float.
+ */
+static float round_to_tenth(double val) {
+    return (float)(lround(val * 10.0) / 10.0);
 }

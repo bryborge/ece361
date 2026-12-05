@@ -1,5 +1,5 @@
 /**
- * @file main.c
+ * @file  main.c
  * @brief The garage door opener entrypoint.
  */
 #include <ctype.h>
@@ -40,7 +40,7 @@ static const char *const history_kind_names[] = {
     [H_OBSTRUCTION] = "OBSTRUCTION",
 };
 
-/* Scenario file ------------------------------------------------------------ */
+/* Scenario file ----------------------------------------------------------- */
 
 #define LINE_SIZE 256
 
@@ -184,7 +184,7 @@ static int scenario_read_change(scenario_t *scenario, world_t *change) {
     return 1;
 }
 
-/* Replay ------------------------------------------------------------------- */
+/* Replay ------------------------------------------------------------------ */
 
 /**
  * Run the device for one tick: read the inputs, run the state machine, write

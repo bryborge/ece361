@@ -1,6 +1,6 @@
 /**
- * @file store.h
- * @brief The record store.
+ * @file  store.h
+ * @brief The record store, implemented as a binary search tree.
  */
 #ifndef STORE_H
 #define STORE_H

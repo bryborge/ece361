@@ -1,5 +1,5 @@
 /**
- * @file test_store.c
+ * @file  test_store.c
  * @brief Tests for store.c. Prints PASS or FAIL for each check. test_main.c
  * runs them and prints the summary.
  */
@@ -11,21 +11,25 @@
 #include "check.h"
 #include "store.h"
 
-/* Helper Declarations ----------------------------------------------------- */
-
-/* The records a walk visited, in the order it visited them. */
+/* The records visited after being walked (in the order visited). */
 typedef struct {
     record_t records[16];
     size_t count;
 } visited_t;
 
+/* Helper Declarations ----------------------------------------------------- */
+
 static void collect(const record_t *record, void *context);
+
 static store_t *start(void);
+
 static bool insert_cycle(store_t *store, int first, int last);
+
 static bool finds_three_in_order(
     const store_t *store,
     float temp_c,
-    time_t first);
+    time_t first
+);
 
 /* Tests ------------------------------------------------------------------- */
 
@@ -165,6 +169,8 @@ static void check_store_find_missing_key_fails(void) {
     store_destroy(store);
 }
 
+/* store_walk tests */
+
 /**
  * The walk visits records in key order, and records with the same key in the
  * order they were inserted. The records go in out of order; each record's
@@ -213,11 +219,14 @@ void run_store_tests(void) {
     check_store_walk_visits_records_in_key_order();
 }
 
-/* Helpers ----------------------------------------------------------------- */
+/* Helper Functions -------------------------------------------------------- */
 
 /**
  * A store_walk callback that copies each record into a visited_t. Records
  * past the 16th are counted but not copied, so the count shows the overflow.
+ *
+ * @param record  The record being visited.
+ * @param context The visited_t to copy the record into.
  */
 static void collect(const record_t *record, void *context) {
     visited_t *visited = context;
@@ -243,6 +252,10 @@ static store_t *start(void) {
  * Record i is at 15.0 + (i % 10) * 0.5 °C: 15.0, 15.5, ..., 19.5 °C, then
  * around again.
  *
+ * @param store The store to insert into.
+ * @param first The first record to insert.
+ * @param last  One past the last record to insert.
+ *
  * @return true if every insert succeeded.
  */
 static bool insert_cycle(store_t *store, int first, int last) {
@@ -259,6 +272,10 @@ static bool insert_cycle(store_t *store, int first, int last) {
 
 /**
  * Finds the records in the step that holds temp_c.
+ *
+ * @param store  The store to search.
+ * @param temp_c A temperature in the step to find.
+ * @param first  The timestamp the first record found should have.
  *
  * @return true if there are 3 of them, with timestamps first, first + 3, and
  *         first + 6, in that order.
