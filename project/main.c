@@ -52,10 +52,6 @@ static int replay(
     FILE *scenario, uint32_t *base, store_t *store, history_t *history,
     bool trace
 );
-static int run_tick(
-    uint32_t *base, fsm_t *fsm, store_t *store, history_t *history,
-    time_t start, int tick, bool trace
-);
 
 /* Main -------------------------------------------------------------------- */
 
@@ -205,7 +201,9 @@ static int scenario_read_change(FILE *scenario, change_t *change) {
 /**
  * Replay a scenario from its start line to the tick of its last change. Each
  * change is applied to the simulated sensor and switches on its tick, and the
- * device runs once per tick.
+ * device runs once per tick: read the inputs, run the state machine, write the
+ * outputs, store a record, record what happened in the history, and, with
+ * trace true, print a trace line.
  *
  * @param scenario The scenario file to replay, opened and not yet read.
  * @param base     The base address of the iom361 register block.
@@ -244,156 +242,148 @@ static int replay(
         }
         if (change_rc == -1) return 1;
 
-        if (run_tick(base, &fsm, store, history, start, tick, trace) != 0) {
+        const time_t now = start + tick;
+
+        /* Read the inputs */
+        reading_t reading;
+        int rc = sensor_read(base, now, &reading);
+        if (rc != 0) {
+            fprintf(stderr, "sensor_read failed: %d\n", rc);
             return 1;
         }
-    }
 
-    return change_rc == 0 ? 0 : 1;
-}
-
-/**
- * Run the device for one tick: read the inputs, run the state machine, write
- * the outputs, store a record, record what happened in the history, and, with
- * trace true, print a trace line.
- *
- * @return 0 on success, or 1 after reporting an error.
- */
-static int run_tick(
-    uint32_t *base, fsm_t *fsm, store_t *store, history_t *history,
-    time_t start, int tick, bool trace
-) {
-    const time_t now = start + tick;
-
-    /* Read the inputs */
-    reading_t reading;
-    int rc = sensor_read(base, now, &reading);
-    if (rc != 0) {
-        fprintf(stderr, "sensor_read failed: %d\n", rc);
-        return 1;
-    }
-
-    const uint32_t switches = iom361_readReg(base, SWITCHES_REG, &rc);
-    if (rc != 0) {
-        fprintf(stderr, "reading the switches failed: %d\n", rc);
-        return 1;
-    }
-
-    /* Run the state machine */
-    const fsm_inputs_t inputs = {
-        .remote_on       = (switches & SW_REMOTE) != 0,
-        .barrier_blocked = (switches & SW_LIGHT_BARRIER) != 0,
-        .temp_c          = reading.temp_c,
-    };
-    fsm_report_t report;
-    fsm_tick(fsm, &inputs, &report);
-
-    /* Write the outputs */
-    const fsm_outputs_t outputs = fsm_outputs(fsm->state);
-    const uint32_t leds = (outputs.motor_up ? LED_MOTOR_UP : 0u)
-                        | (outputs.motor_down ? LED_MOTOR_DOWN : 0u);
-
-    iom361_writeReg(base, LEDS_REG, leds, &rc);
-    if (rc != 0) {
-        fprintf(stderr, "writing the LEDs failed: %d\n", rc);
-        return 1;
-    }
-
-    iom361_writeReg(base, RGB_LED_REG,
-        build_rgb_reg(1, outputs.red, outputs.green, outputs.blue), &rc);
-    if (rc != 0) {
-        fprintf(stderr, "writing the RGB LED failed: %d\n", rc);
-        return 1;
-    }
-
-    /* Store a record of the tick. */
-    const uint32_t status = fsm_status_pack((fsm_status_t) {
-        .state               = fsm->state,
-        .motor_up            = outputs.motor_up,
-        .motor_down          = outputs.motor_down,
-        .freeze_guard_active = report.freeze_guard_active,
-    });
-
-    const record_t record = {
-        .reading = reading,
-        .state   = fsm->state,
-        .status  = status,
-    };
-    if (store_insert(store, &record) != 0) {
-        fprintf(stderr, "storing the record failed: out of memory\n");
-        return 1;
-    }
-
-    /* Record what happened in the order fsm_tick handled it. */
-    if (report.obstruction_detected) {
-        const history_entry_t entry = { .kind = H_OBSTRUCTION, .tick = tick };
-        if (history_push(history, entry) != 0) {
-            fprintf(stderr,
-                "recording the obstruction failed: out of memory\n");
+        const uint32_t switches = iom361_readReg(base, SWITCHES_REG, &rc);
+        if (rc != 0) {
+            fprintf(stderr, "reading the switches failed: %d\n", rc);
             return 1;
         }
-    }
 
-    if (report.remote_pressed) {
-        const history_entry_t entry = { .kind = H_PRESS, .tick = tick };
-        if (history_push(history, entry) != 0) {
-            fprintf(stderr, "recording the press failed: out of memory\n");
+        /* Run the state machine */
+        const fsm_inputs_t inputs = {
+            .remote_on       = (switches & SW_REMOTE) != 0,
+            .barrier_blocked = (switches & SW_LIGHT_BARRIER) != 0,
+            .temp_c          = reading.temp_c,
+        };
+        fsm_report_t report;
+        fsm_tick(&fsm, &inputs, &report);
+
+        /* Write the outputs */
+        const fsm_outputs_t outputs = fsm_outputs(fsm.state);
+        const uint32_t leds = (outputs.motor_up ? LED_MOTOR_UP : 0u)
+                            | (outputs.motor_down ? LED_MOTOR_DOWN : 0u);
+
+        iom361_writeReg(base, LEDS_REG, leds, &rc);
+        if (rc != 0) {
+            fprintf(stderr, "writing the LEDs failed: %d\n", rc);
             return 1;
         }
-    }
 
-    if (report.press_refused) {
-        const history_entry_t entry = { .kind = H_REFUSAL, .tick = tick };
-        if (history_push(history, entry) != 0) {
-            fprintf(stderr, "recording the refusal failed: out of memory\n");
+        iom361_writeReg(base, RGB_LED_REG,
+            build_rgb_reg(1, outputs.red, outputs.green, outputs.blue), &rc);
+        if (rc != 0) {
+            fprintf(stderr, "writing the RGB LED failed: %d\n", rc);
             return 1;
         }
-    }
 
-    if (!trace) return 0;
+        /* Store a record of the tick. */
+        const uint32_t status = fsm_status_pack((fsm_status_t) {
+            .state               = fsm.state,
+            .motor_up            = outputs.motor_up,
+            .motor_down          = outputs.motor_down,
+            .freeze_guard_active = report.freeze_guard_active,
+        });
 
-    /* Print the trace line. */
-    char timestamp[20];
-    rc = sensor_format_timestamp(reading.timestamp, timestamp);
-    if (rc != 0) {
-        fprintf(stderr, "formatting the timestamp failed: %d\n", rc);
-        return 1;
-    }
-
-    printf("%s state=%s temp=%.1f rh=%.1f leds=0x%" PRIX32
-        " status=0x%08" PRIX32 "\n",
-        timestamp, fsm_state_name(fsm->state), reading.temp_c,
-        reading.rh_pct, leds, status);
-
-    /*
-     * On an obstruction, print the most recent entries, top first. Popping is
-     * the only way to see below the top, so they are pushed back afterwards
-     * in reverse order, leaving the history as it was.
-     */
-    if (report.obstruction_detected) {
-        history_entry_t last[OBSTRUCTION_HISTORY];
-        size_t popped = 0;
-
-        while (popped < OBSTRUCTION_HISTORY
-               && history_pop(history, &last[popped]) == 0) {
-            popped++;
+        const record_t record = {
+            .reading = reading,
+            .state   = fsm.state,
+            .status  = status,
+        };
+        if (store_insert(store, &record) != 0) {
+            fprintf(stderr, "storing the record failed: out of memory\n");
+            return 1;
         }
 
-        for (size_t i = 0; i < popped; i++) {
-            printf("  history tick=%d event=%s\n",
-                last[i].tick, history_kind_names[last[i].kind]);
-        }
-
-        while (popped > 0) {
-            popped--;
-            if (history_push(history, last[popped]) != 0) {
+        /* Record what happened in the order fsm_tick handled it. */
+        if (report.obstruction_detected) {
+            const history_entry_t entry = {
+                .kind = H_OBSTRUCTION,
+                .tick = tick,
+            };
+            if (history_push(history, entry) != 0) {
                 fprintf(stderr,
-                    "restoring the history failed: out of memory\n");
+                    "recording the obstruction failed: out of memory\n");
                 return 1;
+            }
+        }
+
+        if (report.remote_pressed) {
+            const history_entry_t entry = {
+                .kind = H_PRESS,
+                .tick = tick,
+            };
+            if (history_push(history, entry) != 0) {
+                fprintf(stderr, "recording the press failed: out of memory\n");
+                return 1;
+            }
+        }
+
+        if (report.press_refused) {
+            const history_entry_t entry = {
+                .kind = H_REFUSAL,
+                .tick = tick,
+            };
+            if (history_push(history, entry) != 0) {
+                fprintf(stderr,
+                    "recording the refusal failed: out of memory\n");
+                return 1;
+            }
+        }
+
+        if (!trace) continue;
+
+        /* Print the trace line. */
+        char timestamp[20];
+        rc = sensor_format_timestamp(reading.timestamp, timestamp);
+        if (rc != 0) {
+            fprintf(stderr, "formatting the timestamp failed: %d\n", rc);
+            return 1;
+        }
+
+        printf("%s state=%s temp=%.1f rh=%.1f leds=0x%" PRIX32
+            " status=0x%08" PRIX32 "\n",
+            timestamp, fsm_state_name(fsm.state), reading.temp_c,
+            reading.rh_pct, leds, status);
+
+        /*
+         * On an obstruction, print the most recent entries, top first.
+         * Popping is the only way to see below the top, so they are pushed
+         * back afterwards in reverse order, leaving the history as it was.
+         */
+        if (report.obstruction_detected) {
+            history_entry_t last[OBSTRUCTION_HISTORY];
+            size_t popped = 0;
+
+            while (popped < OBSTRUCTION_HISTORY
+                   && history_pop(history, &last[popped]) == 0) {
+                popped++;
+            }
+
+            for (size_t i = 0; i < popped; i++) {
+                printf("  history tick=%d event=%s\n",
+                    last[i].tick, history_kind_names[last[i].kind]);
+            }
+
+            while (popped > 0) {
+                popped--;
+                if (history_push(history, last[popped]) != 0) {
+                    fprintf(stderr,
+                        "restoring the history failed: out of memory\n");
+                    return 1;
+                }
             }
         }
     }
 
-    return 0;
+    return change_rc == 0 ? 0 : 1;
 }
 

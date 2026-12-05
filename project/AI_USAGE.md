@@ -47,7 +47,7 @@ I made these decisions about the report:
   they were.
 
 For `--report`, I agreed to accept only the two forms the assignment shows,
-to switch the trace off with a flag passed down to `run_tick`, and to print
+to switch the trace off with a flag passed to `replay`, and to print
 the report in `main` after the replay. Claude designed scenario 6 so that
 three of its averages land exactly on a half, one of them below zero. It
 checked the expected output with a separate calculation in Python, and
