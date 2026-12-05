@@ -1,5 +1,5 @@
 /**
- * @file fsm.h
+ * @file  fsm.h
  * @brief The garage door state machine.
  */
 #ifndef FSM_H
@@ -10,29 +10,29 @@
 
 /* States */
 typedef enum {
-    CLOSED,                     // The door is closed (Initial state).
-    OPENING,                    // The door is opening.
-    OPEN,                       // The door is open.
-    CLOSING,                    // The door is closing.
-    OBSTRUCTED,                 // The door is obstructed by something.
+    CLOSED,                     /* The door is closed (Initial state) */
+    OPENING,                    /* The door is opening */
+    OPEN,                       /* The door is open */
+    CLOSING,                    /* The door is closing */
+    OBSTRUCTED,                 /* The door is obstructed by something */
     N_STATES
 } state_t;
 
 /* Events */
 typedef enum {
-    E_REMOTE_PRESSED,           // The remote was pressed, temp > 1.0 C.
-    E_REMOTE_PRESSED_FREEZING,  // The remote was pressed, temp <= 1.0 C.
-    E_BARRIER_BLOCKED,          // The light barrier is triggered.
-    E_TIMER_EXPIRED,            // The door's travel or its pause is complete.
+    E_REMOTE_PRESSED,           /* The remote was pressed, temp > 1.0 C */
+    E_REMOTE_PRESSED_FREEZING,  /* The remote was pressed, temp <= 1.0 C */
+    E_BARRIER_BLOCKED,          /* The light barrier is triggered */
+    E_TIMER_EXPIRED,            /* The door's travel or its pause is complete */
     N_EVENTS
 } event_t;
 
 /* Actions */
 typedef enum {
-    A_UNDEFINED,                // Undefined transition.
-    A_NONE,                     // Do nothing.
-    A_LOG_REFUSAL,              // Record a refused remote press.
-    A_LOG_OBSTRUCTION,          // Record an obstruction.
+    A_UNDEFINED,                /* Undefined transition */
+    A_NONE,                     /* Do nothing */
+    A_LOG_REFUSAL,              /* Record a refused remote press */
+    A_LOG_OBSTRUCTION,          /* Record an obstruction */
     N_ACTIONS
 } action_t;
 
@@ -68,15 +68,15 @@ typedef struct {
     bool freeze_guard_active;
 } fsm_report_t;
 
-/*
+/**
  * The fields of the status word: one 32-bit word that summarizes the machine.
  * Each hex digit holds one kind of information, so the word can be read at a
  * glance:
  *
- *   Bits 0 to 2   The state.
- *   Bit  4        The up motor is on.
- *   Bit  5        The down motor is on.
- *   Bit  6        The freeze guard is active.
+ *   Bit 0-2   The state.
+ *   Bit 4     The up motor is on.
+ *   Bit 5     The down motor is on.
+ *   Bit 6     The freeze guard is active.
  *
  * Every other bit is 0.
  */
