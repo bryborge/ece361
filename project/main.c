@@ -44,7 +44,7 @@ typedef struct {
     float temp_c;
     float rh_pct;
     uint32_t switches;
-} world_t;
+} change_t;
 
 /* Helper Declarations ----------------------------------------------------- */
 
@@ -188,7 +188,7 @@ static bool scenario_read_start(FILE *scenario, time_t *start) {
  * @return 1 if a change was read, 0 at the end of the file, or -1 after
  *         reporting an error.
  */
-static int scenario_read_change(FILE *scenario, world_t *change) {
+static int scenario_read_change(FILE *scenario, change_t *change) {
     char line[256];
     const int rc = scenario_read_line(scenario, line);
     if (rc != 1) return rc;
@@ -222,17 +222,17 @@ static int replay(
 ) {
     time_t start;
 
-    /* Couldn't read scenario. */
+    /* Couldn't read scenario */
     if (!scenario_read_start(scenario, &start)) return 1;
 
-    world_t change;
+    change_t change;
 
-    /* Read the next change ahead (not applied yet) */
+    /* Read the next change ahead */
     int change_rc = scenario_read_change(scenario, &change);
 
     fsm_t fsm = fsm_init();
 
-    /* Play the world. */
+    /* Play the world */
     for (int tick = 0; change_rc == 1; tick++) {
         /* Apply every change that is due by this tick */
         while (change_rc == 1 && change.tick <= tick) {
@@ -265,7 +265,7 @@ static int run_tick(
 ) {
     const time_t now = start + tick;
 
-    /* Read the inputs. */
+    /* Read the inputs */
     reading_t reading;
     int rc = sensor_read(base, now, &reading);
     if (rc != 0) {
@@ -279,7 +279,7 @@ static int run_tick(
         return 1;
     }
 
-    /* Run the state machine. */
+    /* Run the state machine */
     const fsm_inputs_t inputs = {
         .remote_on       = (switches & SW_REMOTE) != 0,
         .barrier_blocked = (switches & SW_LIGHT_BARRIER) != 0,
@@ -288,7 +288,7 @@ static int run_tick(
     fsm_report_t report;
     fsm_tick(fsm, &inputs, &report);
 
-    /* Write the outputs. */
+    /* Write the outputs */
     const fsm_outputs_t outputs = fsm_outputs(fsm->state);
     const uint32_t leds = (outputs.motor_up ? LED_MOTOR_UP : 0u)
                         | (outputs.motor_down ? LED_MOTOR_DOWN : 0u);
@@ -307,7 +307,7 @@ static int run_tick(
     }
 
     /* Store a record of the tick. */
-    const uint32_t status = fsm_status_pack((fsm_status_t){
+    const uint32_t status = fsm_status_pack((fsm_status_t) {
         .state               = fsm->state,
         .motor_up            = outputs.motor_up,
         .motor_down          = outputs.motor_down,
@@ -350,7 +350,6 @@ static int run_tick(
         }
     }
 
-    /* Everything from here on only prints. */
     if (!trace) return 0;
 
     /* Print the trace line. */
