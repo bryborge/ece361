@@ -17,14 +17,6 @@
 #include "sensor.h"
 #include "store.h"
 
-/* Switch register bits. */
-#define SW_REMOTE        (1u << 0)
-#define SW_LIGHT_BARRIER (1u << 1)
-
-/* LED register bits. */
-#define LED_MOTOR_UP     (1u << 0)
-#define LED_MOTOR_DOWN   (1u << 1)
-
 /* The number of history entries printed on an obstruction. */
 #define OBSTRUCTION_HISTORY 3
 
@@ -232,7 +224,10 @@ static int replay(
 
     /* Play the world */
     for (int tick = 0; change_rc == 1; tick++) {
-        /* Apply every change that is due by this tick */
+        /**
+         * 1. Apply every change that is due by this tick.
+         *      (TEMP_REG and HUMID_REG are the raw count)
+         */
         while (change_rc == 1 && change.tick <= tick) {
             _iom361_set_sensor1(change.temp_c, change.rh_pct);
             _iom361_set_switches(change.switches);
@@ -242,9 +237,14 @@ static int replay(
         }
         if (change_rc == -1) return 1;
 
+        /**
+         * 2. Set the current timestamp.
+         */
         const time_t now = start + tick;
 
-        /* Read the inputs */
+        /**
+         * 3. Read the inputs.
+         */
         reading_t reading;
         int rc = sensor_read(base, now, &reading);
         if (rc != 0) {
@@ -252,32 +252,38 @@ static int replay(
             return 1;
         }
 
+        /**
+         * 4. Read switches and build FSM inputs.
+         */
         const uint32_t switches = iom361_readReg(base, SWITCHES_REG, &rc);
         if (rc != 0) {
             fprintf(stderr, "reading the switches failed: %d\n", rc);
             return 1;
         }
-
-        /* Run the state machine */
         const fsm_inputs_t inputs = {
-            .remote_on       = (switches & SW_REMOTE) != 0,
-            .barrier_blocked = (switches & SW_LIGHT_BARRIER) != 0,
+            .remote_on       = (switches & (1u << 0)) != 0,
+            .barrier_blocked = (switches & (1u << 1)) != 0,
             .temp_c          = reading.temp_c,
         };
+
+        /**
+         * 5. Run the FSM for one tick.
+         */
         fsm_report_t report;
         fsm_tick(&fsm, &inputs, &report);
 
-        /* Write the outputs */
+        /**
+         * 6. Write outputs to the device.
+         */
         const fsm_outputs_t outputs = fsm_outputs(fsm.state);
-        const uint32_t leds = (outputs.motor_up ? LED_MOTOR_UP : 0u)
-                            | (outputs.motor_down ? LED_MOTOR_DOWN : 0u);
+        const uint32_t leds = (outputs.motor_up ? (1u << 0) : 0u)
+                            | (outputs.motor_down ? (1u << 1) : 0u);
 
         iom361_writeReg(base, LEDS_REG, leds, &rc);
         if (rc != 0) {
             fprintf(stderr, "writing the LEDs failed: %d\n", rc);
             return 1;
         }
-
         iom361_writeReg(base, RGB_LED_REG,
             build_rgb_reg(1, outputs.red, outputs.green, outputs.blue), &rc);
         if (rc != 0) {
@@ -285,7 +291,9 @@ static int replay(
             return 1;
         }
 
-        /* Store a record of the tick. */
+        /**
+         * 7. Pack the status word.
+         */
         const uint32_t status = fsm_status_pack((fsm_status_t) {
             .state               = fsm.state,
             .motor_up            = outputs.motor_up,
@@ -293,6 +301,9 @@ static int replay(
             .freeze_guard_active = report.freeze_guard_active,
         });
 
+        /**
+         * 8. Build the record and insert it into store (BST).
+         */
         const record_t record = {
             .reading = reading,
             .state   = fsm.state,
@@ -303,7 +314,12 @@ static int replay(
             return 1;
         }
 
-        /* Record what happened in the order fsm_tick handled it. */
+        /**
+         * 9. Push the event onto history (Stack).
+         *      a) obstruction detected?
+         *      b) remote pressed?
+         *      c) press refused?
+         */
         if (report.obstruction_detected) {
             const history_entry_t entry = {
                 .kind = H_OBSTRUCTION,
@@ -341,7 +357,9 @@ static int replay(
 
         if (!trace) continue;
 
-        /* Print the trace line. */
+        /**
+         * 10. Print the trace line.
+         */
         char timestamp[20];
         rc = sensor_format_timestamp(reading.timestamp, timestamp);
         if (rc != 0) {
