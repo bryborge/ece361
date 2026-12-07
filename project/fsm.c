@@ -12,11 +12,6 @@
 
 #include "fsm.h"
 
-/* Rule values from the assignment. */
-static const int travel_ticks         = 15;
-static const int pause_ticks          = 2;
-static const float freeze_threshold_c = 1.0f;
-
 /* The lowest bit of each field, and the state's width. */
 static const unsigned status_state_lsb        = 0;
 static const unsigned status_state_width      = 3;
@@ -130,7 +125,7 @@ void fsm_tick(fsm_t *fsm, const fsm_inputs_t *inputs, fsm_report_t *report) {
 
     *report = (fsm_report_t){0};
 
-    const bool freezing = inputs->temp_c <= freeze_threshold_c;
+    const bool freezing = inputs->temp_c <= 1.0f;
     const state_t starting_state = fsm->state;
 
     /* 1. Barrier check. */
@@ -148,8 +143,8 @@ void fsm_tick(fsm_t *fsm, const fsm_inputs_t *inputs, fsm_report_t *report) {
 
         switch (fsm->state) {
             case OPENING:
-                if (fsm->position < travel_ticks) fsm->position++;
-                complete = fsm->position == travel_ticks;
+                if (fsm->position < 15) fsm->position++;
+                complete = fsm->position == 15;
                 break;
             case CLOSING:
                 if (fsm->position > 0) fsm->position--;
@@ -262,7 +257,7 @@ static void dispatch(fsm_t *fsm, event_t event, fsm_report_t *report) {
 
     /* The pause starts when the door becomes obstructed. */
     if (next == OBSTRUCTED && fsm->state != OBSTRUCTED) {
-        fsm->pause_ticks_left = pause_ticks;
+        fsm->pause_ticks_left = 2;
     }
 
     fsm->state = next;
